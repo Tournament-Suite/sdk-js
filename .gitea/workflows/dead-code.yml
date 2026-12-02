@@ -1,0 +1,104 @@
+# TEMPLATE: dead-code.yml.tpl (identical in every repo; no placeholders)
+# Rendered to .gitea/workflows/dead-code.yml by workspace scripts/ci/render-dead-code-workflow.py.
+# New-only gate: fails only when the pushed/PR range INTRODUCES dead code. Never deploys.
+
+name: Dead code gate
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    branches: [staging, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dead-code-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FALLOW_VERSION: '3.46.0'
+  # npm integrity of fallow and its linux-x64 binary package (see .cache/fallow/package-lock.json)
+  FALLOW_INTEGRITY: 'sha512-PXCxpJ45u6kcItpK+IDPCNvEdLRGZreFHBmNXcdNA3aaRfJrWq2qLjZLzWJLnSK16xdrrrMFIlsu6BSnxWB8gw=='
+  FALLOW_BIN_INTEGRITY: 'sha512-AsO67zA3or0bzWIgcR7AiaeplM6HyIek6em9BrL+s2a9SvbSuusjH66MLSIqFqkXk8s2IgsAunZWL9V8Fn9BnQ=='
+
+jobs:
+  dead-code:
+    name: Dead code gate
+    # Linux builders only: the pinned fallow binary and npm's esbuild are linux-x64 (the Mac `ts-mac-runner` also
+    # carries `ts-ci`, and a PR job landing there fails with EBADPLATFORM @esbuild/linux-x64). `prod-runner` is the
+    # alias of the Linux ts-ci builders and is never given to the Mac runner.
+    runs-on: prod-runner
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact source
+        env:
+          # `git init` on a fresh dir prints a 13-line "hint:" block unless a default branch is configured (step-scoped).
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: init.defaultBranch
+          GIT_CONFIG_VALUE_0: main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24: no DEP0040)
+        with:
+          token: ${{ secrets.CR_TOKEN }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node runtime
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24: no DEP0040)
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install dependencies
+        env:
+          GITEA_TOKEN: ${{ secrets.CR_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.CR_TOKEN }}
+        run: npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+      - name: Install pinned fallow
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/fallow"
+          mkdir -p "$dir"
+          npm install --prefix "$dir" --ignore-scripts --no-audit --no-fund "fallow@${FALLOW_VERSION}"
+          cat > "$dir/verify.cjs" <<'JS'
+          const lock = require(process.argv[2] + '/package-lock.json').packages;
+          const want = {
+            'node_modules/fallow': process.env.FALLOW_INTEGRITY,
+            'node_modules/@fallow-cli/linux-x64-gnu': process.env.FALLOW_BIN_INTEGRITY,
+          };
+          for (const [key, integrity] of Object.entries(want)) {
+            if (!lock[key] || lock[key].integrity !== integrity) {
+              console.error('fallow pin mismatch for ' + key + ' (runner arch or registry content changed)');
+              process.exit(1);
+            }
+          }
+          JS
+          node "$dir/verify.cjs" "$dir"
+          echo "$dir/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Dead-code gate (new-only)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -eu
+          if [ "$EVENT_NAME" = pull_request ]; then base="origin/$BASE_REF"; else base="$BEFORE_SHA"; fi
+          case "$base" in ""|0000000000000000000000000000000000000000) echo "no base commit, gate skipped"; exit 0 ;; esac
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then echo "::warning::base $base not available, gate skipped"; exit 0; fi
+          cfg=""
+          [ -f .fallowrc.json ] && cfg="-c .fallowrc.json"
+          out="$RUNNER_TEMP/fallow-out.txt"
+          rc=0
+          fallow $cfg audit --base "$base" --gate new-only --only dead-code --quiet > "$out" 2>&1 || rc=$?
+          cat "$out"
+          case "$rc" in
+            0) exit 0 ;;
+            1)
+              shifted=$(git diff --name-only "$(git merge-base "$base" HEAD 2>/dev/null || echo "$base")" HEAD | grep -E '(^|/)(playwright|jest|vitest|vite|next|tsup|webpack)[^/]*\.config\.[cm]?[jt]s$|(^|/)tsconfig[^/]*\.json$' | head -n 3 | tr '\n' ' ' || true)
+              if [ -n "$shifted" ]; then
+                echo "::warning::entry-shifting config changed ($shifted): findings may come from re-derived entry points, not failing"
+                exit 0
+              fi
+              echo "::error::this change introduces dead code (see findings above)"
+              exit 1 ;;
+            *) echo "::warning::fallow exited with $rc (not a verdict), gate skipped"; exit 0 ;;
+          esac
