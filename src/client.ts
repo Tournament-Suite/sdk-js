@@ -395,7 +395,7 @@ class MatchmakingResource {
   }
 
   async leave(): Promise<void> {
-    return this.client['_request']<void>('POST', '/matchmaking/leave');
+    return this.client['_request']<void>('DELETE', '/matchmaking/leave');
   }
 
   async getStatus(): Promise<unknown> {
