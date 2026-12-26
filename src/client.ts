@@ -1,498 +1,260 @@
 import type {
-  Tournament,
-  Match,
-  MatchGame,
-  MatchEngagement,
-  MatchQueue,
-  Participant,
-  Circuit,
-  CircuitStanding,
-  User,
-  WebhookSubscription,
-  WebhookSubscriptionSecret,
-  CreateWebhookDto,
-  UpdateWebhookDto,
-  WebhookDelivery,
-  WebhookTestResult,
   ApiKey,
   ApiKeySecret,
+  Bracket,
   CreateApiKeyDto,
-  CompleteMatchDto,
-  ApiResponse,
+  CreateWebhookDto,
+  GamerRating,
+  GamerRatingPage,
+  Match,
+  MatchEvent,
+  MatchEventFilters,
+  MatchPage,
+  MatchResultPage,
+  PageFilters,
+  PlayerStats,
+  Team,
+  Tournament,
+  TournamentFilters,
+  TournamentPage,
+  UpdateWebhookDto,
+  WebhookDelivery,
+  WebhookSubscription,
+  WebhookSubscriptionSecret,
+  WebhookTestResult,
 } from './types/index.js';
 
 const DEFAULT_BASE_URL = 'https://api.tournamentsuite.com/api/v1';
 
 export interface TournamentSuiteClientConfig {
-  apiKey: string;
+  /** A key of your project (Developer Portal). It reads tournaments, matches, players, teams and ratings. */
+  apiKey?: string;
+  /** The access token of a signed-in owner or admin of the project. It manages webhooks and API keys. */
+  token?: string;
   baseUrl?: string;
+  /** Milliseconds until a request is given up (default: 30 000). */
   timeout?: number;
 }
 
+/** The API refused a request. `status` is the HTTP status, `code` the reason, `requestId` helps our support. */
+export class TournamentSuiteError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly requestId?: string,
+  ) {
+    super(message);
+    this.name = 'TournamentSuiteError';
+  }
+}
+
+type Query = object;
+type Request = <T>(method: string, path: string, options?: { query?: Query; body?: unknown }) => Promise<T>;
+
+const id = encodeURIComponent;
+
 class TournamentsResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+  constructor(private readonly request: Request) {}
 
-  async list(filters?: { page?: number; limit?: number; status?: string; game?: string; disciplineId?: string; search?: string }): Promise<Tournament[]> {
-    return this.client['_request']<Tournament[]>('GET', '/tournaments', { query: filters as Record<string, string | number | undefined> });
+  /** Tournaments of your project. Needs the scope `read:tournaments`. */
+  list(filters?: TournamentFilters): Promise<TournamentPage> {
+    return this.request('GET', '/data/tournaments', { query: filters });
   }
 
-  async search(q: string, fuzzy?: boolean): Promise<Tournament[]> {
-    return this.client['_request']<Tournament[]>('GET', '/tournaments/search', { query: { q, fuzzy: fuzzy ? 'true' : undefined } });
+  get(idOrSlug: string): Promise<Tournament> {
+    return this.request('GET', `/data/tournaments/${id(idOrSlug)}`);
   }
 
-  async get(tournamentId: string): Promise<Tournament> {
-    return this.client['_request']<Tournament>('GET', `/tournaments/${tournamentId}`);
+  /** Refused with 404 as long as the tournament has no bracket. */
+  getBracket(idOrSlug: string): Promise<Bracket> {
+    return this.request('GET', `/data/tournaments/${id(idOrSlug)}/bracket`);
   }
 
-  async create(dto: Omit<Tournament, 'id' | 'createdAt' | 'updatedAt' | 'participantCount' | 'checkedInCount' | 'status'>): Promise<Tournament> {
-    return this.client['_request']<Tournament>('POST', '/tournaments', { body: dto });
+  /** Needs the scope `read:matches`. */
+  listMatches(idOrSlug: string, filters?: PageFilters): Promise<MatchPage> {
+    return this.request('GET', `/data/tournaments/${id(idOrSlug)}/matches`, { query: filters });
   }
 
-  async update(tournamentId: string, dto: Partial<Tournament>): Promise<Tournament> {
-    return this.client['_request']<Tournament>('PATCH', `/tournaments/${tournamentId}`, { body: dto });
-  }
-
-  async delete(tournamentId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/tournaments/${tournamentId}`);
-  }
-
-  async getStages(tournamentId: string): Promise<unknown[]> {
-    return this.client['_request']<unknown[]>('GET', `/tournaments/${tournamentId}/stages`);
-  }
-
-  async getBracket(tournamentId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/tournaments/${tournamentId}/bracket`);
-  }
-
-  async getSchedule(tournamentId: string): Promise<unknown[]> {
-    return this.client['_request']<unknown[]>('GET', `/tournaments/${tournamentId}/schedule`);
-  }
-
-  async getStatistics(tournamentId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/tournaments/${tournamentId}/statistics`);
-  }
-
-  async listFeatured(filters?: { page?: number; limit?: number }): Promise<Tournament[]> {
-    return this.client['_request']<Tournament[]>('GET', '/tournaments/featured', { query: filters as Record<string, string | number | undefined> });
-  }
-
-  async listUpcoming(limit?: number): Promise<Tournament[]> {
-    return this.client['_request']<Tournament[]>('GET', '/tournaments/upcoming', { query: { limit } });
+  /** Scores and winners only. Needs the scope `read:matches`. */
+  listResults(idOrSlug: string, filters?: PageFilters): Promise<MatchResultPage> {
+    return this.request('GET', `/data/tournaments/${id(idOrSlug)}/results`, { query: filters });
   }
 }
 
 class MatchesResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+  constructor(private readonly request: Request) {}
 
-  async list(tournamentId: string, filters?: { page?: number; limit?: number; status?: string }): Promise<Match[]> {
-    return this.client['_request']<Match[]>('GET', `/tournaments/${tournamentId}/matches`, { query: filters as Record<string, string | number | undefined> });
+  /** Needs the scope `read:matches`. */
+  get(matchId: string): Promise<Match> {
+    return this.request('GET', `/data/matches/${id(matchId)}`);
   }
 
-  async get(tournamentId: string, matchId: string): Promise<Match> {
-    return this.client['_request']<Match>('GET', `/tournaments/${tournamentId}/matches/${matchId}`);
-  }
-
-  async create(tournamentId: string, dto: unknown): Promise<Match> {
-    return this.client['_request']<Match>('POST', `/tournaments/${tournamentId}/matches`, { body: dto });
-  }
-
-  async update(tournamentId: string, matchId: string, dto: unknown): Promise<Match> {
-    return this.client['_request']<Match>('PATCH', `/tournaments/${tournamentId}/matches/${matchId}`, { body: dto });
-  }
-
-  async delete(tournamentId: string, matchId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/tournaments/${tournamentId}/matches/${matchId}`);
-  }
-
-  async start(tournamentId: string, matchId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/matches/${matchId}/start`);
-  }
-
-  async complete(tournamentId: string, matchId: string, dto: CompleteMatchDto): Promise<Match> {
-    return this.client['_request']<Match>('POST', `/tournaments/${tournamentId}/matches/${matchId}/complete`, { body: dto });
-  }
-
-  async forfeit(tournamentId: string, matchId: string, dto: { winnerId: string; reason?: string }): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/matches/${matchId}/forfeit`, { body: dto });
-  }
-
-  async reset(tournamentId: string, matchId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/matches/${matchId}/reset`);
-  }
-
-  async reschedule(tournamentId: string, matchId: string, dto: { scheduledAt: string }): Promise<Match> {
-    return this.client['_request']<Match>('POST', `/tournaments/${tournamentId}/matches/${matchId}/reschedule`, { body: dto });
-  }
-
-  async submitScore(tournamentId: string, matchId: string, dto: { score1: number; score2: number }): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/matches/${matchId}/score`, { body: dto });
-  }
-
-  async getStandings(tournamentId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/tournaments/${tournamentId}/standings`);
-  }
-
-  async openDispute(tournamentId: string, matchId: string, dto: { reason: string; evidence?: string }): Promise<unknown> {
-    return this.client['_request']<unknown>('POST', `/tournaments/${tournamentId}/matches/${matchId}/dispute`, { body: dto });
+  /** What happened in the match, newest first. A private match has none. */
+  listEvents(matchId: string, filters?: MatchEventFilters): Promise<MatchEvent[]> {
+    return this.request('GET', `/data/matches/${id(matchId)}/events`, { query: filters });
   }
 }
 
-class PublicMatchesResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+class PlayersResource {
+  constructor(private readonly request: Request) {}
 
-  async listLive(filters?: { disciplineId?: string; disciplineSlug?: string }): Promise<Match[]> {
-    return this.client['_request']<Match[]>('GET', '/matches/live', { query: filters as Record<string, string | number | undefined> });
+  /** Needs the scope `read:player_stats`. `gameId` is the game, for example `cs2`. */
+  getStats(playerId: string, gameId: string): Promise<PlayerStats> {
+    return this.request('GET', `/data/players/${id(playerId)}/stats`, { query: { gameId } });
   }
 
-  async listUpcoming(filters?: { timeRange?: string; disciplineId?: string; disciplineSlug?: string }): Promise<Match[]> {
-    return this.client['_request']<Match[]>('GET', '/matches/upcoming', { query: filters as Record<string, string | number | undefined> });
+  getRating(playerId: string): Promise<GamerRating> {
+    return this.request('GET', `/data/players/${id(playerId)}/gamer-rating`);
   }
 
-  async listRecent(filters?: { timeRange?: string; disciplineId?: string }): Promise<Match[]> {
-    return this.client['_request']<Match[]>('GET', '/matches/recent', { query: filters as Record<string, string | number | undefined> });
-  }
-
-  async get(matchId: string): Promise<Match> {
-    return this.client['_request']<Match>('GET', `/matches/${matchId}`);
-  }
-
-  async getGames(matchId: string): Promise<MatchGame[]> {
-    return this.client['_request']<MatchGame[]>('GET', `/matches/${matchId}/games`);
-  }
-
-  async getStats(matchId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/matches/${matchId}/stats`);
-  }
-
-  async getEngagement(matchId: string): Promise<MatchEngagement> {
-    return this.client['_request']<MatchEngagement>('GET', `/matches/${matchId}/engagement`);
+  /** The best players over all games. */
+  listRatings(filters?: PageFilters): Promise<GamerRatingPage> {
+    return this.request('GET', '/data/ratings/gamer-rating', { query: filters });
   }
 }
 
-class ParticipantsResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+class TeamsResource {
+  constructor(private readonly request: Request) {}
 
-  async list(tournamentId: string, filters?: { page?: number; limit?: number; status?: string }): Promise<Participant[]> {
-    return this.client['_request']<Participant[]>('GET', `/tournaments/${tournamentId}/participants`, { query: filters as Record<string, string | number | undefined> });
-  }
-
-  async get(tournamentId: string, participantId: string): Promise<Participant> {
-    return this.client['_request']<Participant>('GET', `/tournaments/${tournamentId}/participants/${participantId}`);
-  }
-
-  async register(tournamentId: string, dto?: { teamId?: string; metadata?: unknown }): Promise<Participant> {
-    return this.client['_request']<Participant>('POST', `/tournaments/${tournamentId}/participants/register`, { body: dto });
-  }
-
-  async unregister(tournamentId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/tournaments/${tournamentId}/participants/me`);
-  }
-
-  async approve(tournamentId: string, participantId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/participants/${participantId}/approve`);
-  }
-
-  async reject(tournamentId: string, participantId: string, reason?: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/participants/${participantId}/reject`, { body: reason ? { reason } : undefined });
-  }
-
-  async checkin(tournamentId: string, participantId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/participants/${participantId}/checkin`);
-  }
-
-  async disqualify(tournamentId: string, participantId: string, reason?: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/participants/${participantId}/disqualify`, { body: reason ? { reason } : undefined });
-  }
-
-  async reinstate(tournamentId: string, participantId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/tournaments/${tournamentId}/participants/${participantId}/reinstate`);
-  }
-
-  async getStatistics(tournamentId: string, participantId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/tournaments/${tournamentId}/participants/${participantId}/statistics`);
-  }
-
-  async getMatches(tournamentId: string, participantId: string): Promise<Match[]> {
-    return this.client['_request']<Match[]>('GET', `/tournaments/${tournamentId}/participants/${participantId}/matches`);
-  }
-
-  async getWaitlist(tournamentId: string): Promise<Participant[]> {
-    return this.client['_request']<Participant[]>('GET', `/tournaments/${tournamentId}/participants/waitlist`);
-  }
-}
-
-class CircuitsResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
-
-  async list(filters?: { search?: string; status?: string; game?: string; region?: string; tier?: string; page?: number; limit?: number }): Promise<Circuit[]> {
-    return this.client['_request']<Circuit[]>('GET', '/circuits', { query: filters as Record<string, string | number | undefined> });
-  }
-
-  async get(circuitId: string): Promise<Circuit> {
-    return this.client['_request']<Circuit>('GET', `/circuits/${circuitId}`);
-  }
-
-  async create(dto: unknown): Promise<Circuit> {
-    return this.client['_request']<Circuit>('POST', '/circuits', { body: dto });
-  }
-
-  async update(circuitId: string, dto: unknown): Promise<Circuit> {
-    return this.client['_request']<Circuit>('PATCH', `/circuits/${circuitId}`, { body: dto });
-  }
-
-  async delete(circuitId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/circuits/${circuitId}`);
-  }
-
-  async publish(circuitId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/circuits/${circuitId}/publish`);
-  }
-
-  async start(circuitId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/circuits/${circuitId}/start`);
-  }
-
-  async complete(circuitId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/circuits/${circuitId}/complete`);
-  }
-
-  async listPopular(): Promise<Circuit[]> {
-    return this.client['_request']<Circuit[]>('GET', '/circuits/popular');
-  }
-
-  async listUpcoming(): Promise<Circuit[]> {
-    return this.client['_request']<Circuit[]>('GET', '/circuits/upcoming');
-  }
-
-  async getStandings(circuitId: string, opts?: { type?: string; region?: string; page?: number; limit?: number }): Promise<CircuitStanding[]> {
-    return this.client['_request']<CircuitStanding[]>('GET', `/circuits/${circuitId}/standings`, { query: opts as Record<string, string | number | undefined> });
-  }
-
-  async getTournaments(circuitId: string): Promise<Tournament[]> {
-    return this.client['_request']<Tournament[]>('GET', `/circuits/${circuitId}/tournaments`);
-  }
-
-  async getStatistics(circuitId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/circuits/${circuitId}/statistics`);
-  }
-
-  async registerParticipant(circuitId: string, dto?: { teamId?: string }): Promise<unknown> {
-    return this.client['_request']<unknown>('POST', `/circuits/${circuitId}/register`, { body: dto });
-  }
-}
-
-class UsersResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
-
-  async get(userId: string): Promise<User> {
-    return this.client['_request']<User>('GET', `/users/${userId}`);
-  }
-
-  async getMe(): Promise<User> {
-    return this.client['_request']<User>('GET', '/users/me');
-  }
-
-  async updateMe(dto: Partial<User>): Promise<User> {
-    return this.client['_request']<User>('PATCH', '/users/me', { body: dto });
-  }
-
-  async getStats(userId: string, game?: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/users/${userId}/stats`, { query: { game } });
-  }
-
-  async getLeaderboard(filters?: { game?: string; region?: string; page?: number; limit?: number }): Promise<unknown[]> {
-    return this.client['_request']<unknown[]>('GET', '/users/leaderboard', { query: filters as Record<string, string | number | undefined> });
-  }
-
-  async follow(userId: string): Promise<void> {
-    return this.client['_request']<void>('POST', `/users/${userId}/follow`);
-  }
-
-  async unfollow(userId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/users/${userId}/follow`);
-  }
-
-  async getFollowers(userId: string): Promise<User[]> {
-    return this.client['_request']<User[]>('GET', `/users/${userId}/followers`);
-  }
-
-  async getFollowing(userId: string): Promise<User[]> {
-    return this.client['_request']<User[]>('GET', `/users/${userId}/following`);
-  }
-
-  async getCareer(): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', '/users/me/career');
-  }
-
-  async getTournamentHistory(): Promise<unknown[]> {
-    return this.client['_request']<unknown[]>('GET', '/users/me/tournaments');
+  /** Needs the scope `read:teams`. */
+  get(teamId: string): Promise<Team> {
+    return this.request('GET', `/data/teams/${id(teamId)}`);
   }
 }
 
 class WebhooksResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+  constructor(private readonly request: Request) {}
 
-  async list(projectId: string): Promise<WebhookSubscription[]> {
+  list(projectId: string): Promise<WebhookSubscription[]> {
     return this.call('GET', projectId);
   }
 
   /** The answer is the only place where the signing `secret` is shown. */
-  async create(projectId: string, dto: CreateWebhookDto): Promise<WebhookSubscriptionSecret> {
+  create(projectId: string, dto: CreateWebhookDto): Promise<WebhookSubscriptionSecret> {
     return this.call('POST', projectId, '', dto);
   }
 
-  async update(projectId: string, webhookId: string, dto: UpdateWebhookDto): Promise<WebhookSubscription> {
-    return this.call('PUT', projectId, `/${webhookId}`, dto);
+  update(projectId: string, webhookId: string, dto: UpdateWebhookDto): Promise<WebhookSubscription> {
+    return this.call('PUT', projectId, `/${id(webhookId)}`, dto);
   }
 
   async delete(projectId: string, webhookId: string): Promise<void> {
-    await this.call('DELETE', projectId, `/${webhookId}`);
+    await this.call('DELETE', projectId, `/${id(webhookId)}`);
   }
 
   /** Makes a new signing secret; the old one stops working at once. */
-  async renewSecret(projectId: string, webhookId: string): Promise<{ secret: string }> {
-    return this.call('POST', projectId, `/${webhookId}/secret`);
+  renewSecret(projectId: string, webhookId: string): Promise<{ secret: string }> {
+    return this.call('POST', projectId, `/${id(webhookId)}/secret`);
   }
 
   /** Sends a signed sample now. */
-  async test(projectId: string, webhookId: string, eventType?: string): Promise<WebhookTestResult> {
-    return this.call('POST', projectId, `/${webhookId}/test`, eventType ? { eventType } : {});
+  test(projectId: string, webhookId: string, eventType?: string): Promise<WebhookTestResult> {
+    return this.call('POST', projectId, `/${id(webhookId)}/test`, eventType ? { eventType } : {});
   }
 
   /** The newest 50 deliveries. */
-  async listDeliveries(projectId: string, webhookId: string): Promise<WebhookDelivery[]> {
-    return this.call('GET', projectId, `/${webhookId}/deliveries`);
+  listDeliveries(projectId: string, webhookId: string): Promise<WebhookDelivery[]> {
+    return this.call('GET', projectId, `/${id(webhookId)}/deliveries`);
   }
 
   /** Sends an event again whose delivery has `failed`. */
   async redeliver(projectId: string, webhookId: string, deliveryId: string): Promise<void> {
-    await this.call('POST', projectId, `/${webhookId}/deliveries/${deliveryId}/redeliver`);
+    await this.call('POST', projectId, `/${id(webhookId)}/deliveries/${id(deliveryId)}/redeliver`);
   }
 
-  /** The API wraps every answer in `{ success, data, message }`. */
-  private async call<T>(method: string, projectId: string, path = '', body?: unknown): Promise<T> {
-    const answer = await this.client['_request']<ApiResponse<T>>(method, `/projects/${projectId}/developer/webhooks${path}`, { body });
-    return answer.data;
+  private call<T>(method: string, projectId: string, path = '', body?: unknown): Promise<T> {
+    return this.request(method, `/projects/${id(projectId)}/developer/webhooks${path}`, { body });
   }
 }
 
 class ApiKeysResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
+  constructor(private readonly request: Request) {}
 
-  async list(projectId: string): Promise<ApiKey[]> {
-    return this.client['_request']<ApiKey[]>('GET', `/projects/${projectId}/developer/api-keys`);
+  list(projectId: string): Promise<ApiKey[]> {
+    return this.request('GET', `/projects/${id(projectId)}/developer/api-keys`);
   }
 
-  async create(projectId: string, dto: CreateApiKeyDto): Promise<ApiKeySecret> {
-    return this.client['_request']<ApiKeySecret>('POST', `/projects/${projectId}/developer/api-keys`, { body: dto });
+  /** The answer is the only place where the key itself (`secret`) is shown. */
+  create(projectId: string, dto: CreateApiKeyDto): Promise<ApiKeySecret> {
+    return this.request('POST', `/projects/${id(projectId)}/developer/api-keys`, { body: dto });
   }
 
   async revoke(projectId: string, keyId: string, reason?: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/projects/${projectId}/developer/api-keys/${keyId}`, { body: reason ? { reason } : undefined });
+    await this.request('DELETE', `/projects/${id(projectId)}/developer/api-keys/${id(keyId)}`, {
+      body: reason ? { reason } : {},
+    });
   }
 
-  async rotate(projectId: string, keyId: string): Promise<ApiKeySecret> {
-    return this.client['_request']<ApiKeySecret>('POST', `/projects/${projectId}/developer/api-keys/${keyId}/rotate`);
-  }
-}
-
-class MatchmakingResource {
-  constructor(private readonly client: TournamentSuiteClient) {}
-
-  async listQueues(): Promise<MatchQueue[]> {
-    return this.client['_request']<MatchQueue[]>('GET', '/matchmaking/queues');
-  }
-
-  async getQueue(queueId: string): Promise<MatchQueue> {
-    return this.client['_request']<MatchQueue>('GET', `/matchmaking/queues/${queueId}`);
-  }
-
-  async getQueueStats(queueId: string): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', `/matchmaking/queues/${queueId}/stats`);
-  }
-
-  async join(dto: { queueId: string; teamId?: string }): Promise<void> {
-    return this.client['_request']<void>('POST', '/matchmaking/join', { body: dto });
-  }
-
-  async leave(): Promise<void> {
-    return this.client['_request']<void>('DELETE', '/matchmaking/leave');
-  }
-
-  async getStatus(): Promise<unknown> {
-    return this.client['_request']<unknown>('GET', '/matchmaking/status');
+  /** Makes a new key with the same scopes and revokes the old one. */
+  rotate(projectId: string, keyId: string): Promise<ApiKeySecret> {
+    return this.request('POST', `/projects/${id(projectId)}/developer/api-keys/${id(keyId)}/rotate`);
   }
 }
 
 export class TournamentSuiteClient {
   readonly tournaments: TournamentsResource;
   readonly matches: MatchesResource;
-  readonly publicMatches: PublicMatchesResource;
-  readonly participants: ParticipantsResource;
-  readonly circuits: CircuitsResource;
-  readonly users: UsersResource;
+  readonly players: PlayersResource;
+  readonly teams: TeamsResource;
   readonly webhooks: WebhooksResource;
   readonly apiKeys: ApiKeysResource;
-  readonly matchmaking: MatchmakingResource;
 
-  private readonly apiKey: string;
   private readonly baseUrl: string;
   private readonly timeout: number;
 
-  constructor(config: TournamentSuiteClientConfig) {
-    if (!config.apiKey) {
-      throw new Error('TournamentSuiteClient requires apiKey');
+  constructor(private readonly config: TournamentSuiteClientConfig) {
+    if (!config.apiKey && !config.token) {
+      throw new Error('TournamentSuiteClient requires apiKey or token');
     }
-    this.apiKey = config.apiKey;
-    this.baseUrl = config.baseUrl ?? DEFAULT_BASE_URL;
+    this.baseUrl = (config.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.timeout = config.timeout ?? 30_000;
 
-    this.tournaments = new TournamentsResource(this);
-    this.matches = new MatchesResource(this);
-    this.publicMatches = new PublicMatchesResource(this);
-    this.participants = new ParticipantsResource(this);
-    this.circuits = new CircuitsResource(this);
-    this.users = new UsersResource(this);
-    this.webhooks = new WebhooksResource(this);
-    this.apiKeys = new ApiKeysResource(this);
-    this.matchmaking = new MatchmakingResource(this);
+    const withKey: Request = (method, path, options) => this.send('apiKey', method, path, options);
+    const withToken: Request = (method, path, options) => this.send('token', method, path, options);
+    this.tournaments = new TournamentsResource(withKey);
+    this.matches = new MatchesResource(withKey);
+    this.players = new PlayersResource(withKey);
+    this.teams = new TeamsResource(withKey);
+    this.webhooks = new WebhooksResource(withToken);
+    this.apiKeys = new ApiKeysResource(withToken);
   }
 
-  private async _request<T>(
+  private async send<T>(
+    credential: 'apiKey' | 'token',
     method: string,
     path: string,
-    options?: { query?: Record<string, string | number | undefined>; body?: unknown }
+    options: { query?: Query; body?: unknown } = {},
   ): Promise<T> {
+    const secret = this.config[credential];
+    if (!secret) throw new Error(`${method} ${path} requires ${credential}`);
     const url = new URL(`${this.baseUrl}${path}`);
-    if (options?.query) {
-      for (const [k, v] of Object.entries(options.query)) {
-        if (v !== undefined) url.searchParams.set(k, String(v));
-      }
+    for (const [name, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined) url.searchParams.set(name, String(value));
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeout);
-
-    try {
-      const res = await fetch(url.toString(), {
-        method,
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => res.statusText);
-        throw new Error(`${method} ${path} failed: ${res.status} ${text}`);
-      }
-
-      if (res.status === 204) return undefined as T;
-      return res.json() as Promise<T>;
-    } finally {
-      clearTimeout(timer);
+    const response = await fetch(url, {
+      method,
+      headers: {
+        ...(credential === 'apiKey' ? { 'x-api-key': secret } : { Authorization: `Bearer ${secret}` }),
+        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: AbortSignal.timeout(this.timeout),
+    });
+    const answer = (await response.json().catch(() => null)) as {
+      data?: T;
+      error?: { code?: string; message?: string };
+      metadata?: { requestId?: string };
+    } | null;
+    if (!response.ok) {
+      throw new TournamentSuiteError(
+        answer?.error?.message ?? `${method} ${path} failed with status ${response.status}`,
+        response.status,
+        answer?.error?.code,
+        answer?.metadata?.requestId,
+      );
     }
+    return answer?.data as T;
   }
 }

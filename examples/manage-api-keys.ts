@@ -1,30 +1,23 @@
+/** Creates, renews and revokes a key. This needs the access token of an owner or admin of the project, not a key. */
 import { TournamentSuiteClient } from '@tournamentsuite/sdk';
 
-const client = new TournamentSuiteClient({ apiKey: 'YOUR_API_KEY' });
-const PROJECT_ID = 'YOUR_PROJECT_ID';
+const client = new TournamentSuiteClient({ token: process.env.TS_TOKEN });
+const PROJECT_ID = process.env.TS_PROJECT_ID!;
 
 async function main() {
-  // Create a key with read scopes
-  console.log('Creating API key...');
-  const { secret, id, keyPrefix } = await client.apiKeys.create(PROJECT_ID, {
+  const key = await client.apiKeys.create(PROJECT_ID, {
     name: 'Read-only integration',
-    scopes: ['tournaments:read', 'matches:read', 'participants:read'],
+    scopes: ['read:tournaments', 'read:matches'],
     expiresInDays: 90,
   });
-  console.log(`Created: ${keyPrefix}... (secret shown once: ${secret})`);
+  // Store key.secret now: it is never shown again.
+  console.log(`Created ${key.keyPrefix}…`);
 
-  // List all keys
-  const keys = await client.apiKeys.list(PROJECT_ID);
-  console.log(`Project has ${keys.length} API key(s)`);
+  const rotated = await client.apiKeys.rotate(PROJECT_ID, key.id);
+  console.log(`Renewed as ${rotated.keyPrefix}…; the first one no longer works`);
 
-  // Rotate the key
-  console.log('Rotating key...');
-  const rotated = await client.apiKeys.rotate(PROJECT_ID, id);
-  console.log(`Rotated: ${rotated.keyPrefix}... new secret: ${rotated.secret}`);
-
-  // Revoke
-  await client.apiKeys.revoke(PROJECT_ID, rotated.id, 'Example cleanup');
-  console.log('Key revoked.');
+  await client.apiKeys.revoke(PROJECT_ID, rotated.id, 'Example finished');
+  console.log(`${(await client.apiKeys.list(PROJECT_ID)).length} keys in the project`);
 }
 
 main().catch(console.error);

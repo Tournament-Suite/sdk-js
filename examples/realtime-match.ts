@@ -1,30 +1,11 @@
+/** Prints what happens in a tournament, live. The key needs the scope stream:match_events. */
 import { TournamentSuiteRealtime } from '@tournamentsuite/sdk';
 
-const realtime = new TournamentSuiteRealtime({
-  token: process.env.TS_TOKEN!,
-});
+const realtime = new TournamentSuiteRealtime({ apiKey: process.env.TS_API_KEY! });
 
-realtime.connect();
+realtime.onConnect(() => console.log('Connected'));
+realtime.onDisconnect((reason) => console.log('Disconnected:', reason));
+realtime.onError((error) => console.error('Refused:', error.message));
+realtime.onEvent((event) => console.log(event.timestamp, event.type, event.matchId, event.payload));
 
-realtime.onConnect(() => {
-  console.log('Connected to Tournament Suite realtime');
-
-  const tournamentId = process.env.TS_TOURNAMENT_ID!;
-  realtime.joinTournament(tournamentId);
-});
-
-realtime.onTournamentUpdate((event) => {
-  console.log('Tournament update:', event.status, event.currentRound);
-});
-
-realtime.onMatchUpdate((event) => {
-  console.log('Match update:', event.matchId, event.status, event.score);
-
-  if (event.status === 'completed') {
-    console.log('Winner:', event.winnerId);
-  }
-});
-
-realtime.onDisconnect((reason) => {
-  console.log('Disconnected:', reason);
-});
+realtime.subscribeTournament(process.env.TS_TOURNAMENT_ID!);

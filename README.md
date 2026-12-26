@@ -1,6 +1,6 @@
 # @tournamentsuite/sdk
 
-Official TypeScript SDK for the [Tournament Suite](https://tournamentsuite.com) API.
+Official TypeScript SDK for the [Tournament Suite](https://tournamentsuite.com) API. Runs in Node.js 20 or newer.
 
 ## Install
 
@@ -10,108 +10,96 @@ npm install @tournamentsuite/sdk
 
 ## Quickstart
 
+Make a key for your project in the [Developer Portal](https://tournamentsuite.com/developer). Keep it on your server: never put it into a web page or an app.
+
 ```ts
 import { TournamentSuiteClient } from '@tournamentsuite/sdk';
 
-const client = new TournamentSuiteClient({
-  apiKey: 'YOUR_API_KEY',
-  projectId: 'YOUR_PROJECT_ID',
-});
+const client = new TournamentSuiteClient({ apiKey: process.env.TS_API_KEY });
 
-// List tournaments
-const tournaments = await client.tournaments.list();
-
-// Create a tournament
-const tournament = await client.tournaments.create({
-  name: 'Summer Championship 2026',
-  format: 'single_elimination',
-  game: 'cs2',
-  maxParticipants: 16,
-  registrationStart: '2026-06-20T00:00:00Z',
-  registrationEnd: '2026-06-23T23:59:00Z',
-  startDate: '2026-06-24T14:00:00Z',
-  prizePool: 5000,
-  currency: 'USD',
-});
-
-await client.tournaments.publish(tournament.id);
+const { tournaments, total } = await client.tournaments.list({ gameId: 'cs2', limit: 10 });
+const { results } = await client.tournaments.listResults(tournaments[0].id);
 ```
 
-## Authentication
+## Two ways to sign in
 
-Pass either `apiKey` (for server-to-server) or `token` (for user-scoped flows):
+| Setting | What it is | What it is for |
+|---|---|---|
+| `apiKey` | a key of your project | reading tournaments, matches, players and teams, live events |
+| `token` | the access token of a signed-in owner or admin | managing webhooks and API keys |
+
+You can give both. A call without the one it needs fails before anything is sent.
+
+## Calls
+
+| Resource | Methods | Scope of the key |
+|---|---|---|
+| `client.tournaments` | `list`, `get`, `getBracket` | `read:tournaments` |
+| | `listMatches`, `listResults` | `read:matches` |
+| `client.matches` | `get`, `listEvents` | `read:matches` |
+| `client.players` | `getStats`, `getRating`, `listRatings` | `read:player_stats` |
+| `client.teams` | `get` | `read:teams` |
+| `client.webhooks` | `list`, `create`, `update`, `delete`, `renewSecret`, `test`, `listDeliveries`, `redeliver` | `token` |
+| `client.apiKeys` | `list`, `create`, `rotate`, `revoke` | `token` |
+
+Lists take `page` and `limit` (at most 100) and answer with the entries and their `total`. The bracket, matches and results of a tournament with `locked: true` are private and answer with status 403.
+
+## Errors
 
 ```ts
-// API key — generate from the Developer Portal
-const client = new TournamentSuiteClient({ apiKey: 'ts_key_...', projectId: '...' });
+import { TournamentSuiteError } from '@tournamentsuite/sdk';
 
-// JWT token — obtained via Keycloak PKCE
-const client = new TournamentSuiteClient({ token: 'eyJ...', projectId: '...' });
+try {
+  await client.tournaments.get('unknown');
+} catch (error) {
+  if (error instanceof TournamentSuiteError && error.status === 404) console.log('No such tournament');
+  else throw error;
+}
 ```
 
-## Realtime
+`error.requestId` helps our support to find the request.
+
+## Live events
 
 ```ts
 import { TournamentSuiteRealtime } from '@tournamentsuite/sdk';
 
-const rt = new TournamentSuiteRealtime({ token: 'YOUR_TOKEN' });
-rt.connect();
-
-rt.joinTournament('TOURNAMENT_ID');
-
-rt.onMatchUpdate((event) => {
-  console.log('Score update:', event.score);
-});
+const realtime = new TournamentSuiteRealtime({ apiKey: process.env.TS_API_KEY! }); // scope stream:match_events
+realtime.onEvent((event) => console.log(event.type, event.matchId, event.payload));
+realtime.onError((error) => console.error(error.message));
+realtime.subscribeTournament('TOURNAMENT_ID');
 ```
 
-## Webhook Verification
+It connects again by itself after a lost connection. Read what you missed with `client.matches.listEvents`.
+
+## Webhooks
 
 ```ts
-import { verifyWebhookSignature, parseWebhook } from '@tournamentsuite/sdk';
+import { parseWebhook } from '@tournamentsuite/sdk';
 
-// Express example
+// Express: the signature covers the raw body, so do not parse it before
 app.post('/webhooks/ts', express.raw({ type: 'application/json' }), (req, res) => {
-  const payload = parseWebhook(
+  const event = parseWebhook(
     req.body.toString(),
     {
       'x-ts-timestamp': req.headers['x-ts-timestamp'] as string,
       'x-ts-signature': req.headers['x-ts-signature'] as string,
     },
-    process.env.TS_WEBHOOK_SECRET!
+    process.env.TS_WEBHOOK_SECRET!,
   );
-
-  if (payload.event === 'tournament.completed') {
-    console.log('Winner:', payload.data);
-  }
-
+  if (event.event === 'match.completed') console.log(event.data);
   res.sendStatus(200);
 });
 ```
 
-## API Reference
+`parseWebhook` throws when the signature is wrong or the event is older than 5 minutes.
 
-| Resource | Methods |
-|---|---|
-| `client.tournaments` | `list`, `get`, `create`, `publish`, `generateBracket`, `getBracket`, `getStandings` |
-| `client.matches` | `list`, `get`, `submitResult` |
-| `client.participants` | `list`, `approve`, `disqualify` |
-| `client.webhooks` | `list`, `create`, `update`, `delete`, `renewSecret`, `test`, `listDeliveries`, `redeliver` |
+## Coming from 1.0.0
 
-## Sandbox
-
-Use the sandbox base URL for testing — no real data is affected:
-
-```ts
-const client = new TournamentSuiteClient({
-  apiKey: 'YOUR_API_KEY',
-  projectId: 'YOUR_PROJECT_ID',
-  baseUrl: 'https://api.tournamentsuite.com/api/v1/sandbox',
-});
-```
+1.0.0 sent API keys in a way the API does not accept and had calls that do not exist. 2.0.0 has only calls that were run against the API.
 
 ## Links
 
-- [API Docs](https://github.com/Tournament-Suite/api-docs)
-- [Webhook Examples](https://github.com/Tournament-Suite/webhook-examples)
+- [API documentation](https://github.com/Tournament-Suite/api-docs)
+- [Webhook examples](https://github.com/Tournament-Suite/webhook-examples)
 - [Developer Portal](https://tournamentsuite.com/developer)
-- [GitHub Discussions](https://github.com/orgs/Tournament-Suite/discussions)

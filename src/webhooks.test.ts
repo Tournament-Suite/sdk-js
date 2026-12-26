@@ -22,10 +22,10 @@ it('takes a signed event and refuses a changed or old one', () => {
 it('calls the routes of the project and returns what is in the envelope', async () => {
   const fetch = vi.fn(() => Promise.resolve(Response.json({ success: true, data: [{ id: 'd1' }] })));
   vi.stubGlobal('fetch', fetch);
-  const { webhooks } = new TournamentSuiteClient({ apiKey: 'key', baseUrl: 'https://api.example.com' });
+  const { webhooks } = new TournamentSuiteClient({ token: 'jwt', baseUrl: 'https://api.example.com' });
   expect(await webhooks.listDeliveries('p1', 'w1')).toEqual([{ id: 'd1' }]);
   await webhooks.update('p1', 'w1', { active: false });
   const base = 'https://api.example.com/projects/p1/developer/webhooks/w1';
-  expect(fetch).toHaveBeenNthCalledWith(1, `${base}/deliveries`, expect.objectContaining({ method: 'GET' }));
-  expect(fetch).toHaveBeenNthCalledWith(2, base, expect.objectContaining({ method: 'PUT', body: '{"active":false}' }));
+  expect(fetch).toHaveBeenNthCalledWith(1, new URL(`${base}/deliveries`), expect.objectContaining({ method: 'GET' }));
+  expect(fetch).toHaveBeenNthCalledWith(2, new URL(base), expect.objectContaining({ method: 'PUT', body: '{"active":false}' }));
 });

@@ -1,90 +1,86 @@
-import { io, Socket } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
+import type { MatchEvent } from './types/index.js';
 
 export interface RealtimeConfig {
-  token: string;
+  /** A key of your project with the scope `stream:match_events`. */
+  apiKey: string;
   baseUrl?: string;
 }
 
-export interface MatchUpdateEvent {
-  matchId: string;
-  status: string;
-  score?: Record<string, number>;
-  winnerId?: string;
-}
+type Room = { matchId: string } | { tournamentId: string };
 
-export interface TournamentUpdateEvent {
-  tournamentId: string;
-  status: string;
-  currentRound?: number;
-}
-
-export interface ParticipantUpdateEvent {
-  participantId: string;
-  tournamentId: string;
-  status: string;
-}
-
+/**
+ * Live events of matches, as they happen. It connects by itself, and after a lost connection it
+ * subscribes again; what happened in between is in `client.matches.listEvents`.
+ */
 export class TournamentSuiteRealtime {
-  private socket: Socket | null = null;
-  private readonly config: Required<RealtimeConfig>;
+  private readonly socket: Socket;
+  private readonly rooms = new Map<string, Room>();
 
   constructor(config: RealtimeConfig) {
-    this.config = {
-      token: config.token,
-      baseUrl: config.baseUrl ?? 'wss://api.tournamentsuite.com',
-    };
-  }
-
-  connect(): void {
-    this.socket = io(this.config.baseUrl, {
-      auth: { token: this.config.token },
-      transports: ['websocket'],
+    const base = (config.baseUrl ?? 'https://ws.tournamentsuite.com').replace(/\/+$/, '');
+    this.socket = io(`${base}/data-stream`, { auth: { apiKey: config.apiKey }, transports: ['websocket'] });
+    this.socket.on('connect', () => {
+      for (const room of this.rooms.values()) this.socket.emit('subscribe', room);
     });
   }
 
+  subscribeMatch(matchId: string): void {
+    this.subscribe(`match:${matchId}`, { matchId });
+  }
+
+  unsubscribeMatch(matchId: string): void {
+    this.unsubscribe(`match:${matchId}`);
+  }
+
+  /** Every match of the tournament. */
+  subscribeTournament(tournamentId: string): void {
+    this.subscribe(`tournament:${tournamentId}`, { tournamentId });
+  }
+
+  unsubscribeTournament(tournamentId: string): void {
+    this.unsubscribe(`tournament:${tournamentId}`);
+  }
+
+  /** Returns a function that removes the handler. */
+  onEvent(handler: (event: MatchEvent) => void): () => void {
+    return this.on('data:event', handler);
+  }
+
+  onConnect(handler: () => void): () => void {
+    return this.on('connect', handler);
+  }
+
+  onDisconnect(handler: (reason: string) => void): () => void {
+    return this.on('disconnect', handler);
+  }
+
+  /** The key was refused, or it lacks the scope. */
+  onError(handler: (error: { message: string }) => void): () => void {
+    const offs = [this.on('connect_error', handler), this.on('error', handler)];
+    return () => offs.forEach((off) => off());
+  }
+
   disconnect(): void {
-    this.socket?.disconnect();
-    this.socket = null;
+    this.rooms.clear();
+    this.socket.disconnect();
   }
 
-  /** Join a tournament room to receive live updates */
-  joinTournament(tournamentId: string): void {
-    this.socket?.emit('tournament:join', { tournamentId });
+  private subscribe(name: string, room: Room): void {
+    this.rooms.set(name, room);
+    if (this.socket.connected) this.socket.emit('subscribe', room);
   }
 
-  leaveTournament(tournamentId: string): void {
-    this.socket?.emit('tournament:leave', { tournamentId });
+  private unsubscribe(name: string): void {
+    const room = this.rooms.get(name);
+    this.rooms.delete(name);
+    if (room && this.socket.connected) this.socket.emit('unsubscribe', room);
   }
 
-  /** Join a match room to receive live score updates */
-  joinMatch(matchId: string): void {
-    this.socket?.emit('match:join', { matchId });
-  }
-
-  leaveMatch(matchId: string): void {
-    this.socket?.emit('match:leave', { matchId });
-  }
-
-  onMatchUpdate(handler: (event: MatchUpdateEvent) => void): () => void {
-    this.socket?.on('match:update', handler);
-    return () => this.socket?.off('match:update', handler);
-  }
-
-  onTournamentUpdate(handler: (event: TournamentUpdateEvent) => void): () => void {
-    this.socket?.on('tournament:update', handler);
-    return () => this.socket?.off('tournament:update', handler);
-  }
-
-  onParticipantUpdate(handler: (event: ParticipantUpdateEvent) => void): () => void {
-    this.socket?.on('participant:update', handler);
-    return () => this.socket?.off('participant:update', handler);
-  }
-
-  onConnect(handler: () => void): void {
-    this.socket?.on('connect', handler);
-  }
-
-  onDisconnect(handler: (reason: string) => void): void {
-    this.socket?.on('disconnect', handler);
+  private on<A extends unknown[]>(event: string, handler: (...args: A) => void): () => void {
+    this.socket.on(event, handler as (...args: unknown[]) => void);
+    return () => {
+      this.socket.off(event, handler as (...args: unknown[]) => void);
+    };
   }
 }

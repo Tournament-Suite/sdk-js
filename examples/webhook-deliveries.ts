@@ -1,6 +1,6 @@
 import { TournamentSuiteClient } from '@tournamentsuite/sdk';
 
-const client = new TournamentSuiteClient({ apiKey: 'YOUR_API_KEY' });
+const client = new TournamentSuiteClient({ token: process.env.TS_TOKEN });
 const PROJECT_ID = 'YOUR_PROJECT_ID';
 const WEBHOOK_ID = 'YOUR_WEBHOOK_ID';
 

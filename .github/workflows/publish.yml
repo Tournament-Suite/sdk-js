@@ -1,9 +1,9 @@
 name: Publish to npm
 
+# A version can be published only once: tag the commit v<version> of package.json.
 on:
   push:
-    branches:
-      - main
+    tags: ['v*']
 
 jobs:
   publish:

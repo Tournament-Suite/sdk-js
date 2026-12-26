@@ -1,145 +1,246 @@
-// Tournament Suite SDK — Type Definitions
-// Based on @tournamentsuite/shared-types
-
-export type TournamentStatus = 'draft' | 'registration' | 'checkin' | 'ongoing' | 'completed' | 'cancelled';
-export type TournamentFormat = 'single_elimination' | 'double_elimination' | 'swiss' | 'round_robin' | 'ffa' | 'group_stage' | 'gauntlet';
-export type TournamentType = 'individual' | 'team';
-export type MatchStatus = 'pending' | 'ongoing' | 'completed' | 'cancelled' | 'bye';
-export type ParticipantStatus = 'pending' | 'accepted' | 'refused' | 'cancelled' | 'waitlisted';
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
 
+export interface PageFilters {
+  /** Starts at 1. */
+  page?: number;
+  /** At most 100 (default: 25). */
+  limit?: number;
+}
+
+export interface TournamentFilters extends PageFilters {
+  /** The game, for example `cs2`. */
+  gameId?: string;
+  status?: string;
+}
+
+export interface MatchEventFilters extends PageFilters {
+  gameId?: string;
+  /** ISO 8601, both ends included. */
+  from?: string;
+  to?: string;
+}
+
+interface Page {
+  total: number;
+  page: number;
+  limit: number;
+}
+
+/** A tournament in a list. */
+export interface TournamentSummary {
+  id: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  game: string;
+  disciplineId: string;
+  format: string;
+  type: string;
+  status: string;
+  organizerId: string;
+  organizerName?: string;
+  participantCount: number;
+  maxParticipants: number;
+  entryFee: number;
+  prizePool: number;
+  currency: string;
+  region?: string | null;
+  timezone?: string | null;
+  isPublic: boolean;
+  /** The bracket, matches and results of a locked tournament are private. */
+  locked: boolean;
+  startDate: string;
+  registrationStartDate?: string | null;
+  registrationDeadline?: string | null;
+  bannerUrl?: string | null;
+  createdAt: string;
+}
+
+/** One tournament; it has more fields than these. */
 export interface Tournament {
   id: string;
-  name: string;
   slug: string;
-  status: TournamentStatus;
-  format: TournamentFormat;
-  type: TournamentType;
+  name: string;
+  description?: string | null;
+  game: string;
+  disciplineId: string;
+  format: string;
+  type: string;
+  status: string;
+  minParticipants: number;
   maxParticipants: number;
   participantCount: number;
   checkedInCount: number;
-  startDate: string;
-  endDate?: string;
-  registrationDeadline: string;
-  entryFee?: number;
-  prizePool?: number;
-  currency?: string;
+  entryFee: number;
+  prizePool: number;
+  region?: string | null;
+  timezone?: string | null;
   isPublic: boolean;
-  featured?: boolean;
-  allowSpectators: boolean;
-  disciplineId?: string;
+  locked: boolean;
+  startDate: string;
+  endDate?: string | null;
+  completedAt?: string | null;
+  registrationStartDate?: string | null;
+  registrationDeadline?: string | null;
   organizerId: string;
-  projectId?: string;
-  bannerUrl?: string;
-  logoUrl?: string;
-  streamUrl?: string;
-  region?: string;
-  timezone: string;
+  organizer?: { id: string; name: string; slug: string; verified: boolean };
   createdAt: string;
   updatedAt: string;
-  completedAt?: string;
 }
 
-export interface MatchOpponent {
-  number: number;
-  participantId?: string;
-  score?: number;
-  result?: 'win' | 'loss' | 'draw' | null;
-  winner?: boolean;
-  forfeit?: boolean;
+export interface TournamentPage extends Page {
+  tournaments: TournamentSummary[];
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
 }
 
-export interface MatchGame {
+/** Its fields depend on the format of the tournament. */
+export type Bracket = Record<string, unknown>;
+
+export interface MatchParticipant {
   id: string;
-  matchId: string;
-  number: number;
-  status: string;
-  map?: string;
-  score1?: number;
-  score2?: number;
-  winnerId?: string;
-  duration?: number;
-  startedAt?: string;
-  completedAt?: string;
+  displayName: string;
+  avatarUrl?: string | null;
+  userId?: string | null;
+  username?: string | null;
 }
 
 export interface Match {
   id: string;
-  tournamentId: string;
-  stageId?: string;
-  groupId?: string;
-  roundId?: string;
-  number?: number;
-  type?: string;
-  format?: string;
-  status: MatchStatus;
-  scheduledAt?: string;
-  playedAt?: string;
-  opponents: MatchOpponent[];
-  winnerId?: string;
-  bestOf?: number;
-  streamUrl?: string;
-  vodUrl?: string;
-  games?: MatchGame[];
-}
-
-export interface Participant {
-  id: string;
-  tournamentId: string;
-  name: string;
-  type?: 'individual' | 'team';
-  status: ParticipantStatus;
-  seed?: number;
-  currentPosition?: number;
-  finalPosition?: number;
-  wins?: number;
-  losses?: number;
-  draws?: number;
-  points?: number;
-  matchesPlayed?: number;
-  userId?: string;
-  logoUrl?: string;
-  rating?: number;
-  createdAt?: string;
-}
-
-export interface User {
-  id: string;
-  email: string;
-  username: string;
-  displayName?: string;
-  avatarUrl?: string;
-  emailVerified?: boolean;
-  role?: string;
-  country?: string;
-  createdAt: string;
-}
-
-export interface Circuit {
-  id: string;
-  name: string;
-  slug: string;
+  tournament?: { id: string; name: string; slug?: string };
+  round: number;
+  position: number;
+  /** For example `bo3`. */
+  format?: string | null;
   status: string;
-  game?: string;
-  disciplineId?: string;
-  region?: string;
-  tier?: string;
-  organizerId: string;
-  startDate?: string;
-  endDate?: string;
-  participantCount?: number;
+  participant1?: MatchParticipant | null;
+  participant2?: MatchParticipant | null;
+  participant1Score?: number | null;
+  participant2Score?: number | null;
+  winner?: MatchParticipant | null;
+  streamUrl?: string | null;
+  scheduledTime?: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface CircuitStanding {
+export interface MatchPage extends Page {
+  matches: Match[];
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+export interface MatchResult {
+  matchId: string;
+  tournamentId: string;
+  status: string;
+  round: number;
+  position: number;
+  score1?: number;
+  score2?: number;
+  winnerId?: string;
+  participant1?: { id: string; displayName: string };
+  participant2?: { id: string; displayName: string };
+  scheduledTime?: string;
+  completedAt?: string;
+}
+
+export interface MatchResultPage extends Page {
+  results: MatchResult[];
+}
+
+export interface MatchEvent<T = Record<string, unknown>> {
+  eventId: string;
+  gameId: string;
+  matchId?: string;
+  tournamentId?: string;
+  tenantId?: string;
+  timestamp: string;
+  type: string;
+  version: string;
+  payload: T;
+}
+
+/** `stats` is empty when the player keeps their numbers private or the game has none. */
+export interface PlayerStats {
+  stats: {
+    game?: string;
+    matchesPlayed?: number;
+    wins?: number;
+    winRate?: number;
+    mapsPlayed?: number;
+    kills?: number;
+    deaths?: number;
+    assists?: number;
+    kd?: number;
+    headshotPct?: number;
+    adr?: number;
+    tournamentsPlayed?: number;
+    tournamentWins?: number;
+  };
+  maps: Record<string, unknown>[];
+}
+
+export interface GamerRating {
+  userId: string;
+  compositeScore: number;
+  tier: string;
+  topDiscipline: string;
+  disciplineBreakdown: { discipline: string; rating: number; weight: number }[];
+  updatedAt: string;
+}
+
+export interface GamerRatingEntry {
   rank: number;
-  participantId: string;
-  participantName: string;
-  points: number;
-  wins: number;
-  losses: number;
-  tournamentsPlayed: number;
+  userId: string;
+  username: string;
+  displayName?: string;
+  avatarUrl?: string | null;
+  compositeScore: number;
+  tier: string;
+  topDiscipline: string;
+  countryCode?: string | null;
+}
+
+export interface GamerRatingPage extends Page {
+  entries: GamerRatingEntry[];
+}
+
+export interface Team {
+  id: string;
+  name: string;
+  tag: string;
+  slug: string;
+  displayName?: string;
+  description?: string | null;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  discipline?: string | null;
+  region?: string | null;
+  status: string;
+  verifiedStatus: boolean;
+  isRecruiting: boolean;
+  members: {
+    userId: string;
+    role: string;
+    username: string;
+    displayName?: string;
+    avatarUrl?: string | null;
+    joinedAt: string;
+  }[];
+  statistics?: {
+    totalTournaments: number;
+    tournamentsWon: number;
+    totalMatches: number;
+    matchesWon: number;
+    winRate: number;
+  };
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ApiKey {
@@ -151,8 +252,8 @@ export interface ApiKey {
   scopes: string[];
   status: string;
   createdAt: string;
-  expiresAt?: string;
-  lastUsedAt?: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
 }
 
 export interface ApiKeySecret extends ApiKey {
@@ -160,9 +261,19 @@ export interface ApiKeySecret extends ApiKey {
   rotatedFromKeyId?: string;
 }
 
+export type ApiKeyScope =
+  | 'read:tournaments'
+  | 'read:matches'
+  | 'read:player_stats'
+  | 'read:teams'
+  | 'stream:match_events'
+  | 'anticheat:session.write'
+  | 'anticheat:detections.read'
+  | 'anticheat:evidence.write';
+
 export interface CreateApiKeyDto {
   name: string;
-  scopes: string[];
+  scopes: ApiKeyScope[];
   expiresInDays?: number;
 }
 
@@ -221,50 +332,4 @@ export interface WebhookTestResult {
   statusCode?: number;
   durationMs?: number;
   errorMessage?: string;
-}
-
-export interface ApiResponse<T> {
-  success: boolean;
-  data: T;
-  message?: string;
-}
-
-export interface PaginationMeta {
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-export interface ApiListResponse<T> {
-  success: boolean;
-  data: T[];
-  meta: PaginationMeta;
-}
-
-export interface MatchEngagement {
-  spectatorCount: number;
-  predictionsOpen: boolean;
-  pollActive: boolean;
-  streamAvailable: boolean;
-  featureFlags: Record<string, boolean>;
-}
-
-export interface MatchQueue {
-  id: string;
-  name: string;
-  disciplineId?: string;
-  minPlayers: number;
-  maxPlayers: number;
-  estimatedWaitMs?: number;
-  playersInQueue: number;
-  status: 'active' | 'inactive' | 'full';
-}
-
-export interface CompleteMatchDto {
-  score1: number;
-  score2: number;
-  winnerId?: string;
-  forfeit?: boolean;
-  games?: Array<{ map?: string; score1: number; score2: number }>;
 }

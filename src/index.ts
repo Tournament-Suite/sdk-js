@@ -1,4 +1,4 @@
-export { TournamentSuiteClient } from './client.js';
+export { TournamentSuiteClient, TournamentSuiteError } from './client.js';
 export * from './types/index.js';
 export * from './webhooks.js';
 export * from './realtime.js';

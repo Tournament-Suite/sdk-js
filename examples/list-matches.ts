@@ -1,42 +1,20 @@
-/**
- * Example: List and fetch matches for a tournament
- *
- * Install: npm install @tournamentsuite/sdk
- */
+/** Prints the results of a tournament. The key needs the scopes read:tournaments and read:matches. */
 import { TournamentSuiteClient } from '@tournamentsuite/sdk';
 
-const client = new TournamentSuiteClient({
-  apiKey: process.env.TS_API_KEY,
-  projectId: process.env.TS_PROJECT_ID,
-});
-
-const TOURNAMENT_ID = 'your-tournament-id';
+const client = new TournamentSuiteClient({ apiKey: process.env.TS_API_KEY });
 
 async function main() {
-  // List all matches in a tournament (paginated)
-  const matches = await client.matches.list(TOURNAMENT_ID, { page: 1, limit: 20 });
+  const { tournaments } = await client.tournaments.list({ status: 'completed', limit: 10 });
+  // The matches of a locked tournament are private.
+  const tournament = tournaments.find(({ locked }) => !locked);
+  if (!tournament) return;
 
-  console.log(`Found ${matches.length} matches:`);
-  for (const match of matches) {
-    const participants = match.participants.map((p) => p.name).join(' vs ');
-    console.log(`  [${match.status.padEnd(10)}] Round ${match.round} — ${participants}`);
-  }
-
-  // Fetch a single match by ID
-  if (matches.length > 0) {
-    const firstMatch = matches[0];
-    const detail = await client.matches.get(firstMatch.id);
-    console.log('\nMatch detail:', JSON.stringify(detail, null, 2));
-
-    // Submit a result if the match is in progress
-    if (detail.status === 'in_progress' && detail.participants.length > 0) {
-      const winnerId = detail.participants[0].id;
-      await client.matches.submitResult(detail.id, {
-        winnerId,
-        score: { [detail.participants[0].id]: 2, [detail.participants[1]?.id ?? '']: 0 },
-      });
-      console.log(`\nResult submitted — winner: ${detail.participants[0].name}`);
-    }
+  console.log(tournament.name);
+  const { results, total } = await client.tournaments.listResults(tournament.id, { limit: 100 });
+  console.log(`${total} matches`);
+  for (const match of results) {
+    const names = [match.participant1, match.participant2].map((side) => side?.displayName ?? 'open');
+    console.log(`  Round ${match.round}: ${names.join(' - ')}  ${match.score1 ?? 0}:${match.score2 ?? 0}  ${match.status}`);
   }
 }
 
