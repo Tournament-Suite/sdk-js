@@ -8,6 +8,10 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public",
+    "@tournamentsuite:registry": "https://registry.npmjs.org/"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -21,7 +25,8 @@
     "test": "vitest run --passWithNoTests",
     "lint": "eslint src/ --concurrency=auto",
     "lint:check": "eslint src/ --concurrency=auto",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "tournamentsuite",
