@@ -7,22 +7,14 @@ const WEBHOOK_ID = 'YOUR_WEBHOOK_ID';
 async function checkDeliveries() {
   const deliveries = await client.webhooks.listDeliveries(PROJECT_ID, WEBHOOK_ID);
 
-  const failed = deliveries.filter(d => d.status === 'failed' || d.status === 'retrying');
-  const delivered = deliveries.filter(d => d.status === 'delivered');
+  const troubled = deliveries.filter(d => d.status !== 'delivered' && d.errorMessage);
 
-  console.log(`Total: ${deliveries.length} | Delivered: ${delivered.length} | Failed/Retrying: ${failed.length}`);
+  console.log(`Total: ${deliveries.length} | Not delivered: ${troubled.length}`);
 
-  for (const d of failed) {
-    console.log(`  FAILED [${d.id}] attempt ${d.attemptCount}/${d.maxRetries}`);
-    if (d.httpResponse) {
-      console.log(`    HTTP ${d.httpResponse.statusCode} in ${d.httpResponse.responseTimeMs}ms`);
-    }
-    if (d.error) {
-      console.log(`    Error type: ${d.error.type}, retryable: ${d.error.retryable}`);
-    }
-    if (d.nextRetryAt) {
-      console.log(`    Next retry: ${d.nextRetryAt}`);
-    }
+  for (const d of troubled) {
+    console.log(`  ${d.eventType} [${d.id}] attempt ${d.attemptCount}/${d.maxAttempts}: ${d.errorMessage}`);
+    if (d.nextRetryAt) console.log(`    Next attempt: ${d.nextRetryAt}`);
+    if (d.status === 'failed') await client.webhooks.redeliver(PROJECT_ID, WEBHOOK_ID, d.id);
   }
 }
 

@@ -95,7 +95,7 @@ app.post('/webhooks/ts', express.raw({ type: 'application/json' }), (req, res) =
 | `client.tournaments` | `list`, `get`, `create`, `publish`, `generateBracket`, `getBracket`, `getStandings` |
 | `client.matches` | `list`, `get`, `submitResult` |
 | `client.participants` | `list`, `approve`, `disqualify` |
-| `client.webhooks` | `list`, `create`, `delete`, `test` |
+| `client.webhooks` | `list`, `create`, `update`, `delete`, `renewSecret`, `test`, `listDeliveries`, `redeliver` |
 
 ## Sandbox
 

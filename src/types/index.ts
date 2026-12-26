@@ -6,8 +6,7 @@ export type TournamentFormat = 'single_elimination' | 'double_elimination' | 'sw
 export type TournamentType = 'individual' | 'team';
 export type MatchStatus = 'pending' | 'ongoing' | 'completed' | 'cancelled' | 'bye';
 export type ParticipantStatus = 'pending' | 'accepted' | 'refused' | 'cancelled' | 'waitlisted';
-export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed' | 'retrying' | 'expired';
-export type WebhookCircuitBreakerState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
 
 export interface Tournament {
   id: string;
@@ -179,6 +178,11 @@ export interface WebhookSubscription {
   updatedAt: string;
 }
 
+/** `secret` signs the events; it is shown only once. */
+export interface WebhookSubscriptionSecret extends WebhookSubscription {
+  secret: string;
+}
+
 export interface CreateWebhookDto {
   name: string;
   url: string;
@@ -200,34 +204,23 @@ export interface WebhookDelivery {
   id: string;
   subscriptionId: string;
   eventType: string;
-  aggregateId?: string;
-  aggregateType?: string;
   status: WebhookDeliveryStatus;
   attemptCount: number;
-  maxRetries: number;
-  lastAttemptAt?: string;
-  completedAt?: string;
-  nextRetryAt?: string;
-  httpResponse?: {
-    statusCode: number;
-    statusText: string;
-    responseTimeMs: number;
-    body?: string;
-  };
-  error?: {
-    code: string;
-    message: string;
-    type: 'network' | 'timeout' | 'authentication' | 'validation' | 'server' | 'client' | 'unknown';
-    retryable: boolean;
-  };
+  maxAttempts: number;
+  statusCode: number | null;
+  durationMs: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+  deliveredAt: string | null;
+  nextRetryAt: string | null;
+  requestBody: Record<string, unknown>;
 }
 
 export interface WebhookTestResult {
   success: boolean;
-  deliveryId?: string;
-  responseTime?: number;
   statusCode?: number;
-  message?: string;
+  durationMs?: number;
+  errorMessage?: string;
 }
 
 export interface ApiResponse<T> {

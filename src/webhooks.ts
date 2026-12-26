@@ -1,46 +1,93 @@
 import crypto from 'crypto';
 
+/** Every event a webhook can subscribe to. */
 export const WebhookEventType = {
   TOURNAMENT_CREATED: 'tournament.created',
+  TOURNAMENT_UPDATED: 'tournament.updated',
   TOURNAMENT_PUBLISHED: 'tournament.published',
   TOURNAMENT_STARTED: 'tournament.started',
   TOURNAMENT_COMPLETED: 'tournament.completed',
   TOURNAMENT_CANCELLED: 'tournament.cancelled',
-  TOURNAMENT_UPDATED: 'tournament.updated',
+  REGISTRATION_OPENED: 'registration.opened',
+  REGISTRATION_CLOSED: 'registration.closed',
   MATCH_CREATED: 'match.created',
   MATCH_STARTED: 'match.started',
   MATCH_COMPLETED: 'match.completed',
-  MATCH_DISPUTED: 'match.disputed',
-  MATCH_RESCHEDULED: 'match.rescheduled',
   MATCH_FORFEITED: 'match.forfeited',
+  MATCH_CANCELLED: 'match.cancelled',
   PARTICIPANT_REGISTERED: 'participant.registered',
   PARTICIPANT_APPROVED: 'participant.approved',
   PARTICIPANT_REJECTED: 'participant.rejected',
   PARTICIPANT_CHECKED_IN: 'participant.checked_in',
-  PARTICIPANT_ELIMINATED: 'participant.eliminated',
-  PARTICIPANT_DISQUALIFIED: 'participant.disqualified',
-  REGISTRATION_OPENED: 'registration.opened',
-  REGISTRATION_CLOSED: 'registration.closed',
-  REGISTRATION_FULL: 'registration.full',
-  PAYMENT_RECEIVED: 'payment.received',
-  PAYOUT_PROCESSED: 'payout.processed',
-  PAYOUT_FAILED: 'payout.failed',
-  BROADCAST_STARTED: 'broadcast.started',
-  BROADCAST_ENDED: 'broadcast.ended',
-  CIRCUIT_CREATED: 'circuit.created',
-  CIRCUIT_SEASON_STARTED: 'circuit.season.started',
-  CIRCUIT_SEASON_COMPLETED: 'circuit.season.completed',
-  USER_CREATED: 'user.created',
-  USER_VERIFIED: 'user.verified',
-  USER_SUSPENDED: 'user.suspended',
+  PARTICIPANT_WITHDRAWN: 'participant.withdrawn',
+  ANTICHEAT_DETECTION_RAISED: 'anticheat.detection_raised',
+  ANTICHEAT_SESSION_COMPLETED: 'anticheat.session_completed',
 } as const;
 
 export type WebhookEventType = (typeof WebhookEventType)[keyof typeof WebhookEventType];
 
+/** `data` of `tournament.*` and `registration.*`. */
+export interface TournamentEventData {
+  tournamentId: string;
+  projectId: string;
+  name: string;
+  slug: string | null;
+  game: string | null;
+  format: string | null;
+  status: string;
+  maxParticipants: number | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  registrationDeadline: string | null;
+  winnerId: string | null;
+}
+
+/** `data` of `match.*`. */
+export interface MatchEventData {
+  matchId: string;
+  tournamentId: string;
+  projectId: string;
+  stageId: string | null;
+  round: number | null;
+  position: number | null;
+  status: string;
+  participant1Id: string | null;
+  participant2Id: string | null;
+  participant1Score: number | null;
+  participant2Score: number | null;
+  winnerId: string | null;
+  scheduledAt: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+}
+
+/** `data` of `participant.*`. */
+export interface ParticipantEventData {
+  participantId: string;
+  tournamentId: string;
+  projectId: string;
+  userId: string | null;
+  teamId: string | null;
+  teamName: string | null;
+  status: string;
+  approvalStatus: string | null;
+  paymentStatus: string | null;
+  registeredAt: string | null;
+}
+
+/** The body of every event except `anticheat.*`, which has only `event` and `data`. */
 export interface WebhookPayload<T = unknown> {
   event: WebhookEventType;
   timestamp: string;
+  aggregateId: string;
+  aggregateType: 'tournament' | 'match' | 'participant';
   data: T;
+  /** The same for every attempt of one event: store it to skip repeats. */
+  deliveryId: string;
+  subscriptionId: string;
+  attemptNumber: number;
+  /** Set for a test you asked for; its `data` holds nothing but `projectId`. */
+  test?: true;
 }
 
 export interface VerifyOptions {
@@ -50,6 +97,9 @@ export interface VerifyOptions {
 
 /**
  * Verify a Tournament Suite webhook signature.
+ *
+ * `anticheat.*` events are signed with the anti-cheat secret of the project and have other
+ * headers. Pass `X-AntiCheat-Timestamp`, and `sha256=` in front of `X-TournamentSuite-Signature`.
  *
  * @param rawBody   Raw request body string (before JSON.parse)
  * @param timestamp Value of X-TS-Timestamp header

@@ -9,6 +9,7 @@ import type {
   CircuitStanding,
   User,
   WebhookSubscription,
+  WebhookSubscriptionSecret,
   CreateWebhookDto,
   UpdateWebhookDto,
   WebhookDelivery,
@@ -17,6 +18,7 @@ import type {
   ApiKeySecret,
   CreateApiKeyDto,
   CompleteMatchDto,
+  ApiResponse,
 } from './types/index.js';
 
 const DEFAULT_BASE_URL = 'https://api.tournamentsuite.com/api/v1';
@@ -331,27 +333,46 @@ class WebhooksResource {
   constructor(private readonly client: TournamentSuiteClient) {}
 
   async list(projectId: string): Promise<WebhookSubscription[]> {
-    return this.client['_request']<WebhookSubscription[]>('GET', `/projects/${projectId}/developer/webhooks`);
+    return this.call('GET', projectId);
   }
 
-  async create(projectId: string, dto: CreateWebhookDto): Promise<WebhookSubscription> {
-    return this.client['_request']<WebhookSubscription>('POST', `/projects/${projectId}/developer/webhooks`, { body: dto });
+  /** The answer is the only place where the signing `secret` is shown. */
+  async create(projectId: string, dto: CreateWebhookDto): Promise<WebhookSubscriptionSecret> {
+    return this.call('POST', projectId, '', dto);
   }
 
   async update(projectId: string, webhookId: string, dto: UpdateWebhookDto): Promise<WebhookSubscription> {
-    return this.client['_request']<WebhookSubscription>('PATCH', `/projects/${projectId}/developer/webhooks/${webhookId}`, { body: dto });
+    return this.call('PUT', projectId, `/${webhookId}`, dto);
   }
 
   async delete(projectId: string, webhookId: string): Promise<void> {
-    return this.client['_request']<void>('DELETE', `/projects/${projectId}/developer/webhooks/${webhookId}`);
+    await this.call('DELETE', projectId, `/${webhookId}`);
   }
 
+  /** Makes a new signing secret; the old one stops working at once. */
+  async renewSecret(projectId: string, webhookId: string): Promise<{ secret: string }> {
+    return this.call('POST', projectId, `/${webhookId}/secret`);
+  }
+
+  /** Sends a signed sample now. */
   async test(projectId: string, webhookId: string, eventType?: string): Promise<WebhookTestResult> {
-    return this.client['_request']<WebhookTestResult>('POST', `/projects/${projectId}/developer/webhooks/${webhookId}/test`, { body: eventType ? { eventType } : undefined });
+    return this.call('POST', projectId, `/${webhookId}/test`, eventType ? { eventType } : {});
   }
 
+  /** The newest 50 deliveries. */
   async listDeliveries(projectId: string, webhookId: string): Promise<WebhookDelivery[]> {
-    return this.client['_request']<WebhookDelivery[]>('GET', `/projects/${projectId}/developer/webhooks/${webhookId}/deliveries`);
+    return this.call('GET', projectId, `/${webhookId}/deliveries`);
+  }
+
+  /** Sends an event again whose delivery has `failed`. */
+  async redeliver(projectId: string, webhookId: string, deliveryId: string): Promise<void> {
+    await this.call('POST', projectId, `/${webhookId}/deliveries/${deliveryId}/redeliver`);
+  }
+
+  /** The API wraps every answer in `{ success, data, message }`. */
+  private async call<T>(method: string, projectId: string, path = '', body?: unknown): Promise<T> {
+    const answer = await this.client['_request']<ApiResponse<T>>(method, `/projects/${projectId}/developer/webhooks${path}`, { body });
+    return answer.data;
   }
 }
 

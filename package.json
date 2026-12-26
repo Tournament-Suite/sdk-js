@@ -19,7 +19,9 @@
     "build": "tsup src/index.ts --format esm,cjs --dts",
     "dev": "tsup src/index.ts --format esm,cjs --dts --watch",
     "test": "vitest run --passWithNoTests",
-    "lint": "eslint src/ --concurrency=auto"
+    "lint": "eslint src/ --concurrency=auto",
+    "lint:check": "eslint src/ --concurrency=auto",
+    "type-check": "tsc --noEmit"
   },
   "keywords": [
     "tournamentsuite",
