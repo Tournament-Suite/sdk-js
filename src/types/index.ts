@@ -1,21 +1,17 @@
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
 
 export interface PageFilters {
-  /** Starts at 1. */
   page?: number;
-  /** At most 100 (default: 25). */
   limit?: number;
 }
 
 export interface TournamentFilters extends PageFilters {
-  /** The game, for example `cs2`. */
   gameId?: string;
   status?: string;
 }
 
 export interface MatchEventFilters extends PageFilters {
   gameId?: string;
-  /** ISO 8601, both ends included. */
   from?: string;
   to?: string;
 }
@@ -26,7 +22,6 @@ interface Page {
   limit: number;
 }
 
-/** A tournament in a list. */
 export interface TournamentSummary {
   id: string;
   slug: string;
@@ -47,7 +42,6 @@ export interface TournamentSummary {
   region?: string | null;
   timezone?: string | null;
   isPublic: boolean;
-  /** The bracket, matches and results of a locked tournament are private. */
   locked: boolean;
   startDate: string;
   registrationStartDate?: string | null;
@@ -56,7 +50,6 @@ export interface TournamentSummary {
   createdAt: string;
 }
 
-/** One tournament; it has more fields than these. */
 export interface Tournament {
   id: string;
   slug: string;
@@ -95,7 +88,6 @@ export interface TournamentPage extends Page {
   hasPrev: boolean;
 }
 
-/** Its fields depend on the format of the tournament. */
 export type Bracket = Record<string, unknown>;
 
 export interface MatchParticipant {
@@ -111,7 +103,6 @@ export interface Match {
   tournament?: { id: string; name: string; slug?: string };
   round: number;
   position: number;
-  /** For example `bo3`. */
   format?: string | null;
   status: string;
   participant1?: MatchParticipant | null;
@@ -165,7 +156,6 @@ export interface MatchEvent<T = Record<string, unknown>> {
   payload: T;
 }
 
-/** `stats` is empty when the player keeps their numbers private or the game has none. */
 export interface PlayerStats {
   stats: {
     game?: string;
@@ -289,7 +279,6 @@ export interface WebhookSubscription {
   updatedAt: string;
 }
 
-/** `secret` signs the events; it is shown only once. */
 export interface WebhookSubscriptionSecret extends WebhookSubscription {
   secret: string;
 }

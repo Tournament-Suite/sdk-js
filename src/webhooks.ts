@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 
-/** Every event a webhook can subscribe to. */
 export const WebhookEventType = {
   TOURNAMENT_CREATED: 'tournament.created',
   TOURNAMENT_UPDATED: 'tournament.updated',
@@ -26,7 +25,6 @@ export const WebhookEventType = {
 
 export type WebhookEventType = (typeof WebhookEventType)[keyof typeof WebhookEventType];
 
-/** `data` of `tournament.*` and `registration.*`. */
 export interface TournamentEventData {
   tournamentId: string;
   projectId: string;
@@ -42,7 +40,6 @@ export interface TournamentEventData {
   winnerId: string | null;
 }
 
-/** `data` of `match.*`. */
 export interface MatchEventData {
   matchId: string;
   tournamentId: string;
@@ -61,7 +58,6 @@ export interface MatchEventData {
   completedAt: string | null;
 }
 
-/** `data` of `participant.*`. */
 export interface ParticipantEventData {
   participantId: string;
   tournamentId: string;
@@ -75,37 +71,22 @@ export interface ParticipantEventData {
   registeredAt: string | null;
 }
 
-/** The body of every event except `anticheat.*`, which has only `event` and `data`. */
 export interface WebhookPayload<T = unknown> {
   event: WebhookEventType;
   timestamp: string;
   aggregateId: string;
   aggregateType: 'tournament' | 'match' | 'participant';
   data: T;
-  /** The same for every attempt of one event: store it to skip repeats. */
   deliveryId: string;
   subscriptionId: string;
   attemptNumber: number;
-  /** Set for a test you asked for; its `data` holds nothing but `projectId`. */
   test?: true;
 }
 
 export interface VerifyOptions {
-  /** Maximum age of a webhook event in seconds (default: 300) */
   maxAge?: number;
 }
 
-/**
- * Verify a Tournament Suite webhook signature.
- *
- * `anticheat.*` events are signed with the anti-cheat secret of the project and have other
- * headers. Pass `X-AntiCheat-Timestamp`, and `sha256=` in front of `X-TournamentSuite-Signature`.
- *
- * @param rawBody   Raw request body string (before JSON.parse)
- * @param timestamp Value of X-TS-Timestamp header
- * @param signature Value of X-TS-Signature header
- * @param secret    Webhook signing secret from your subscription
- */
 export function verifyWebhookSignature(
   rawBody: string,
   timestamp: string,
@@ -133,10 +114,6 @@ export function verifyWebhookSignature(
   }
 }
 
-/**
- * Parse and verify a Tournament Suite webhook request.
- * Throws if the signature is invalid.
- */
 export function parseWebhook<T = unknown>(
   rawBody: string,
   headers: { 'x-ts-timestamp': string; 'x-ts-signature': string },

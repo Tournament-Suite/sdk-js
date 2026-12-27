@@ -1,14 +1,8 @@
-/**
- * Example: Verify a Tournament Suite webhook in an Express handler
- *
- * Install: npm install express @tournamentsuite/sdk
- */
 import express from 'express';
 import { parseWebhook, WebhookEventType } from '@tournamentsuite/sdk';
 
 const app = express();
 
-// Use raw body parser so we can verify the HMAC signature
 app.use('/webhooks/tournamentsuite', express.raw({ type: 'application/json' }));
 
 const WEBHOOK_SECRET = process.env.TS_WEBHOOK_SECRET ?? '';

@@ -1,11 +1,9 @@
-/** Prints the results of a tournament. The key needs the scopes read:tournaments and read:matches. */
 import { TournamentSuiteClient } from '@tournamentsuite/sdk';
 
 const client = new TournamentSuiteClient({ apiKey: process.env.TS_API_KEY });
 
 async function main() {
   const { tournaments } = await client.tournaments.list({ status: 'completed', limit: 10 });
-  // The matches of a locked tournament are private.
   const tournament = tournaments.find(({ locked }) => !locked);
   if (!tournament) return;
 

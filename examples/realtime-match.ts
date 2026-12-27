@@ -1,4 +1,3 @@
-/** Prints what happens in a tournament, live. The key needs the scope stream:match_events. */
 import { TournamentSuiteRealtime } from '@tournamentsuite/sdk';
 
 const realtime = new TournamentSuiteRealtime({ apiKey: process.env.TS_API_KEY! });
